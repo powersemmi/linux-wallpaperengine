@@ -20,6 +20,12 @@
   makepkg's `--as-needed` (otherwise CefInitialize aborts on the missing close() symbol), and CEF
   paints of a stale size are dropped instead of shrinking the texture to 16x17. Verified with a dev
   build on the web wallpaper `myprojects/demons-shot`.
+- Web wallpapers exit cleanly: the browsers close before CefShutdown, and the render handler is
+  released by reference count instead of being deleted twice.
+- CEF profiles live in `$XDG_RUNTIME_DIR/linux-wallpaperengine/profile-<pid>-XXXXXX` (fallback
+  `/tmp/linux-wallpaperengine-<uid>/`). An engine removes its own profile on exit, and at startup
+  removes the profiles of engines that are gone. Verified with the dev build: normal exit by
+  SIGINT, a SIGKILL run cleaned by the next start, two engines on DP-3 and DP-2 at once.
 
 ## Decisions
 
@@ -38,6 +44,11 @@
   its animation progress, so the engine animates on its own with niri's spring parameters.
 - Workspace position maps to [0, 1] across the output's workspaces (the Android wallpaper-offset
   convention), so the total travel stays the same for any number of workspaces.
+- Liveness of a CEF profile is an flock on `owner.lock` inside it, held by the engine for its whole
+  life; the kernel releases it on any death, so PID reuse cannot keep a dead profile alive. A lock
+  on the parent's `.lock` is held only while a profile is created and siblings are swept. The cost
+  is a few syscalls at startup and one open file descriptor.
+- Profiles in `/tmp/<uuid>` from builds before r659 are left alone; they go with a reboot or by hand.
 - `--disable-parallax` still turns off only the mouse parallax; workspace parallax in the layers
   mode works without it.
 
@@ -54,7 +65,7 @@
 
 ## Next step
 
-- The user installs r656.322d322 (`paru -Sy --pkgbuilds && paru -S linux-wallpaperengine-moloko`);
-  web wallpapers then run without `LD_PRELOAD`.
+- The user installs r659.1a150e7 (`paru -Sy --pkgbuilds && paru -S linux-wallpaperengine-moloko`);
+  web wallpapers then exit cleanly and stop leaving profiles in `/tmp`.
 - The user adds the paru.conf entry and installs; then the niri layer-rule and autostart from
   `pkg/README.md`.

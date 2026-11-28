@@ -12,7 +12,9 @@ limitations live in `pkg/STATUS.md`; update it whenever the package changes stat
   commits: the background-layer default, two `CMakeLists.txt` fixes (CEF flags, bundled
   libraries out of the install), a `[[maybe_unused]]` on `ScriptEngine::m_mediaSource` that
   clang needs under CEF's `-Werror`, workspace parallax (`src/WallpaperEngine/Input/WorkspaceParallax.*`
-  with hooks in `CWallpaper`, `CScene`, `RenderContext` and `ApplicationContext`), the package in
+  with hooks in `CWallpaper`, `CScene`, `RenderContext` and `ApplicationContext`), the web wallpaper
+fixes (libcef kept in NEEDED, stale-size CEF paints dropped, browsers closed before CefShutdown,
+CEF profiles under `$XDG_RUNTIME_DIR/linux-wallpaperengine` with flock liveness), the package in
   `pkg/`, and these notes. Keep the series short and rebase-friendly; code changes go in their own
   commits, separate from packaging.
 
@@ -76,7 +78,14 @@ If upstream changes the `--layer` option, the CEF flag handling or the `add_subd
   the frame. The log must end with `Stopping`, without a crash.
 - Iterate on code with a dev build of the working tree in `cmake-build-dev/` (ignored by git):
   the same cmake call as the PKGBUILD's `build()` with clang and `-O3`, LTO left out for speed.
-  The binary is `cmake-build-dev/output/linux-wallpaperengine`.
+  The binary is `cmake-build-dev/output/linux-wallpaperengine`. Run it with
+  `LD_LIBRARY_PATH=cmake-build-dev/output` (absolute path): its RUNPATH points at the downloaded CEF
+  `Release/` directory, which has no `icudtl.dat`, and web wallpapers abort in CefInitialize there.
+- Web wallpaper check: the dev binary with `--assets-dir
+  ~/.local/share/Steam/steamapps/common/wallpaper_engine/assets
+  ~/.local/share/w-engine/wallpapers/demons-shot` under `timeout -s INT 12`. While it runs, its
+  profile is in `$XDG_RUNTIME_DIR/linux-wallpaperengine/`; after exit only `.lock` stays there, and
+  the log ends with `Shutting down CEF` without a crash.
 - Workspace parallax check: run the dev binary on DP-3 with `--workspace-parallax stdin
   --workspace-parallax-log`, feed `DP-3 0.5 0` then `DP-3 0.5 1`, and grab `grim -o DP-3` at each;
   the image must move up by strength × 1440 px. With `--workspace-parallax niri` the log shows the
