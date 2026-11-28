@@ -4,44 +4,148 @@
 #include "WallpaperEngine/WebBrowser/CEF/SubprocessApp.h"
 #include "include/cef_app.h"
 #include "include/cef_render_handler.h"
+#include <cerrno>
+#include <cstring>
+#include <fcntl.h>
 #include <filesystem>
-#include <random>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <vector>
 
 using namespace WallpaperEngine::WebBrowser;
 
-// TODO: THIS IS USED TO GENERATE A RANDOM FOLDER FOR THE CHROME PROFILE, MAYBE A DIFFERENT APPROACH WOULD BE BETTER?
-namespace uuid {
-static std::random_device rd;
-static std::mt19937 gen (rd ());
-static std::uniform_int_distribution<> dis (0, 15);
-static std::uniform_int_distribution<> dis2 (8, 11);
+namespace {
+// CEF keeps its profile (singleton lock, GPU cache, crash data) in root_cache_path and hands it to
+// every subprocess as --user-data-dir. Each engine gets its own profile under one parent directory:
+//
+//   <parent>/.lock                   flock held only while a profile is created and siblings swept
+//   <parent>/profile-<pid>-XXXXXX/   the profile, created with mkdtemp
+//   <parent>/profile-.../owner.lock  flock held by the owning engine for its whole lifetime
+//
+// A profile whose owner.lock can be locked has no live owner (the kernel drops a flock when its
+// process dies, whatever the signal), so it is removed at the next start of any engine. The
+// parent lock closes the window between mkdtemp and the owner's flock.
+constexpr const char* PROFILE_PREFIX = "profile-";
+constexpr const char* OWNER_LOCK = "owner.lock";
 
-std::string generate_uuid_v4 () {
-    std::stringstream ss;
-    int i;
-    ss << std::hex;
-    for (i = 0; i < 8; i++) {
-	ss << dis (gen);
+bool isPrivateDirectory (const std::filesystem::path& path) {
+    struct stat st {};
+
+    if (lstat (path.c_str (), &st) != 0) {
+	return false;
     }
-    ss << "-";
-    for (i = 0; i < 4; i++) {
-	ss << dis (gen);
-    }
-    ss << "-4";
-    for (i = 0; i < 3; i++) {
-	ss << dis (gen);
-    }
-    ss << "-";
-    ss << dis2 (gen);
-    for (i = 0; i < 3; i++) {
-	ss << dis (gen);
-    }
-    ss << "-";
-    for (i = 0; i < 12; i++) {
-	ss << dis (gen);
-    };
-    return ss.str ();
+
+    return S_ISDIR (st.st_mode) && st.st_uid == getuid () && (st.st_mode & 077) == 0;
 }
+
+std::filesystem::path profileParent () {
+    std::vector<std::filesystem::path> candidates;
+
+    if (const char* runtime = getenv ("XDG_RUNTIME_DIR"); runtime != nullptr && *runtime == '/') {
+	candidates.emplace_back (std::filesystem::path (runtime) / "linux-wallpaperengine");
+    }
+
+    candidates.emplace_back (
+	std::filesystem::temp_directory_path () / ("linux-wallpaperengine-" + std::to_string (getuid ()))
+    );
+
+    for (const auto& candidate : candidates) {
+	if (mkdir (candidate.c_str (), 0700) != 0 && errno != EEXIST) {
+	    continue;
+	}
+
+	if (isPrivateDirectory (candidate)) {
+	    return candidate;
+	}
+
+	sLog.error ("Ignoring CEF profile parent ", candidate, ": not a private directory of this user");
+    }
+
+    sLog.exception ("Cannot create a private directory for the CEF profile");
+}
+
+void removeDeadProfiles (const std::filesystem::path& parent, const std::filesystem::path& own) {
+    std::error_code ec;
+
+    for (const auto& entry : std::filesystem::directory_iterator (parent, ec)) {
+	const auto name = entry.path ().filename ().string ();
+
+	if (name.rfind (PROFILE_PREFIX, 0) != 0 || entry.path () == own || !entry.is_directory (ec)
+	    || entry.is_symlink (ec)) {
+	    continue;
+	}
+
+	// no lock file means a crash between mkdtemp and the flock: nobody owns the directory
+	const int fd = open ((entry.path () / OWNER_LOCK).c_str (), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+
+	if (fd >= 0) {
+	    const bool alive = flock (fd, LOCK_EX | LOCK_NB) != 0;
+	    close (fd);
+
+	    if (alive) {
+		continue;
+	    }
+	}
+
+	std::error_code removeError;
+	std::filesystem::remove_all (entry.path (), removeError);
+
+	if (removeError) {
+	    sLog.error ("Cannot remove stale CEF profile ", entry.path (), ": ", removeError.message ());
+	} else {
+	    sLog.out ("Removed stale CEF profile ", entry.path ());
+	}
+    }
+}
+} // namespace
+
+void WebBrowserContext::createProfile () {
+    const auto parent = profileParent ();
+    const int parentLock = open ((parent / ".lock").c_str (), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+
+    if (parentLock < 0 || flock (parentLock, LOCK_EX) != 0) {
+	sLog.exception ("Cannot lock the CEF profile directory ", parent, ": ", strerror (errno));
+    }
+
+    std::string templ = (parent / (PROFILE_PREFIX + std::to_string (getpid ()) + "-XXXXXX")).string ();
+
+    if (mkdtemp (templ.data ()) == nullptr) {
+	close (parentLock);
+	sLog.exception ("Cannot create the CEF profile in ", parent, ": ", strerror (errno));
+    }
+
+    this->m_profilePath = templ;
+    this->m_profileLockFd =
+	open ((this->m_profilePath / OWNER_LOCK).c_str (), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+
+    if (this->m_profileLockFd < 0 || flock (this->m_profileLockFd, LOCK_EX | LOCK_NB) != 0) {
+	close (parentLock);
+	sLog.exception ("Cannot lock the CEF profile ", this->m_profilePath, ": ", strerror (errno));
+    }
+
+    removeDeadProfiles (parent, this->m_profilePath);
+    close (parentLock);
+}
+
+void WebBrowserContext::removeProfile () {
+    if (this->m_profilePath.empty ()) {
+	return;
+    }
+
+    std::error_code ec;
+    std::filesystem::remove_all (this->m_profilePath, ec);
+
+    if (ec) {
+	sLog.error ("Cannot remove the CEF profile ", this->m_profilePath, ": ", ec.message ());
+    }
+
+    if (this->m_profileLockFd >= 0) {
+	close (this->m_profileLockFd);
+	this->m_profileLockFd = -1;
+    }
+
+    this->m_profilePath.clear ();
 }
 
 WebBrowserContext::WebBrowserContext (WallpaperEngine::Application::WallpaperApplication& wallpaperApplication) :
@@ -75,7 +179,9 @@ WebBrowserContext::WebBrowserContext (WallpaperEngine::Application::WallpaperApp
 
     // Configurate Chromium
     CefSettings settings;
-    std::string cache_path = (std::filesystem::temp_directory_path () / uuid::generate_uuid_v4 ()).string ();
+    // only root_cache_path is set: an empty cache_path keeps the browser context in memory
+    this->createProfile ();
+    const std::string cache_path = this->m_profilePath.string ();
     // CefString(&settings.locales_dir_path) = "OffScreenCEF/godot/locales";
     // CefString(&settings.resources_dir_path) = "OffScreenCEF/godot/";
     // CefString(&settings.framework_dir_path) = "OffScreenCEF/godot/";
@@ -97,4 +203,6 @@ WebBrowserContext::WebBrowserContext (WallpaperEngine::Application::WallpaperApp
 WebBrowserContext::~WebBrowserContext () {
     sLog.out ("Shutting down CEF");
     CefShutdown ();
+    // CefShutdown waits for the subprocesses, so nothing uses the profile any more
+    this->removeProfile ();
 }

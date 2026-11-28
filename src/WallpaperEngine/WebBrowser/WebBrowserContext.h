@@ -6,6 +6,8 @@
 #include "include/cef_browser_process_handler.h"
 #include "include/wrapper/cef_helpers.h"
 
+#include <filesystem>
+
 #define WPENGINE_SCHEME "wp"
 
 namespace WallpaperEngine::WebBrowser::CEF {
@@ -19,6 +21,13 @@ public:
     ~WebBrowserContext ();
 
 private:
+    /** Creates this engine's CEF profile and removes the profiles of engines that are gone. */
+    void createProfile ();
+    /** Removes this engine's CEF profile; call only after CefShutdown. */
+    void removeProfile ();
+
+    std::filesystem::path m_profilePath;
+    int m_profileLockFd = -1;
     CefRefPtr<CefApp> m_browserApplication = nullptr;
     CefRefPtr<CefCommandLine> m_commandLine = nullptr;
     WallpaperEngine::Application::WallpaperApplication& m_wallpaperApplication;
