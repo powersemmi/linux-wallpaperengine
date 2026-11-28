@@ -698,6 +698,11 @@ add_executable(linux-wallpaperengine
     src/main.cpp)
 
 target_link_libraries (linux-wallpaperengine PUBLIC linux-wallpaperengine-lib)
+# libcef interposes close() and resolves the libc one with dlsym(RTLD_NEXT), so libcef has to precede libc in the
+# program's own DT_NEEDED list. With -Wl,--as-needed (makepkg's default LDFLAGS) the linker drops libcef from the
+# program, libcef lands behind libc in the search order and CefInitialize aborts with "close symbol missing".
+target_link_libraries (linux-wallpaperengine PRIVATE
+    "LINKER:--push-state,--no-as-needed" libcef_lib "LINKER:--pop-state")
 
 # Install the main executable and shared library via install(TARGETS)
 # so that CMake automatically strips/replaces the build-time RPATH.
