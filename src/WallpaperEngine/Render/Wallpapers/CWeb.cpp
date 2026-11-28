@@ -117,7 +117,8 @@ void CWeb::updateMouse (const glm::ivec4& viewport) {
 
 CWeb::~CWeb () {
     CefDoMessageLoopWork ();
+    // the handler is ref-counted and CEF keeps it until the browser is gone: cut its link to this
+    // wallpaper instead of deleting it
+    this->m_renderHandler->detach ();
     this->m_browser->GetHost ()->CloseBrowser (true);
-
-    delete this->m_renderHandler;
 }

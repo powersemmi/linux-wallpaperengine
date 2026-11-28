@@ -4,8 +4,15 @@ using namespace WallpaperEngine::WebBrowser::CEF;
 
 RenderHandler::RenderHandler (WallpaperEngine::Render::Wallpapers::CWeb* webdata) : m_webdata (webdata) { }
 
+void RenderHandler::detach () { this->m_webdata = nullptr; }
+
 // Required by CEF
 void RenderHandler::GetViewRect (CefRefPtr<CefBrowser> browser, CefRect& rect) {
+    if (this->m_webdata == nullptr) {
+	rect = CefRect (0, 0, 1, 1);
+	return;
+    }
+
     rect = CefRect (0, 0, this->m_webdata->getWidth (), this->m_webdata->getHeight ());
 }
 
@@ -14,6 +21,10 @@ void RenderHandler::OnPaint (
     CefRefPtr<CefBrowser> browser, PaintElementType type, const RectList& dirtyRects, const void* buffer,
     const int width, const int height
 ) {
+    if (this->m_webdata == nullptr) {
+	return;
+    }
+
     // The texture has the size CWeb::setSize gave it. A paint of another size was rendered for a view
     // size from before the resize (the first one comes at the initial 16x17): uploading it would
     // redefine the texture at that size and leave the wallpaper tiny. Drop it and ask for a new one.

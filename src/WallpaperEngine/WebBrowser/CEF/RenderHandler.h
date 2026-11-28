@@ -18,6 +18,9 @@ public:
     //! \brief
     ~RenderHandler () override = default;
 
+    //! \brief Stops using the wallpaper; called when it is destroyed while CEF still holds this handler.
+    void detach ();
+
     //! \brief CefRenderHandler interface
     void GetViewRect (CefRefPtr<CefBrowser> browser, CefRect& rect) override;
 
