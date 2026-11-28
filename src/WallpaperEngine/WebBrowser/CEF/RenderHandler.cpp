@@ -14,9 +14,17 @@ void RenderHandler::OnPaint (
     CefRefPtr<CefBrowser> browser, PaintElementType type, const RectList& dirtyRects, const void* buffer,
     const int width, const int height
 ) {
+    // The texture has the size CWeb::setSize gave it. A paint of another size was rendered for a view
+    // size from before the resize (the first one comes at the initial 16x17): uploading it would
+    // redefine the texture at that size and leave the wallpaper tiny. Drop it and ask for a new one.
+    if (width != this->getWidth () || height != this->getHeight ()) {
+	browser->GetHost ()->WasResized ();
+	return;
+    }
+
     glActiveTexture (GL_TEXTURE0);
     glBindTexture (GL_TEXTURE_2D, this->texture ());
-    glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_BGRA_EXT, GL_UNSIGNED_BYTE, buffer);
+    glTexSubImage2D (GL_TEXTURE_2D, 0, 0, 0, width, height, GL_BGRA_EXT, GL_UNSIGNED_BYTE, buffer);
     glBindTexture (GL_TEXTURE_2D, 0);
 }
 
