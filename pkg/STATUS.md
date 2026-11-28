@@ -16,6 +16,10 @@
   moves its layers 28, 36 and 52 px by depth; idle CPU unchanged (54 vs 50 ticks over 5 s).
   The W Engine Noctalia plugin passes the flags once the installed engine lists them in `--help`.
 - paru finds the package with `Path = pkg` (checked with a scratch paru.conf).
+- Web wallpapers start and fill the screen: libcef stays in the program's NEEDED list under
+  makepkg's `--as-needed` (otherwise CefInitialize aborts on the missing close() symbol), and CEF
+  paints of a stale size are dropped instead of shrinking the texture to 16x17. Verified with a dev
+  build on the web wallpaper `myprojects/demons-shot`.
 
 ## Decisions
 
@@ -50,5 +54,7 @@
 
 ## Next step
 
+- The user installs r656.322d322 (`paru -Sy --pkgbuilds && paru -S linux-wallpaperengine-moloko`);
+  web wallpapers then run without `LD_PRELOAD`.
 - The user adds the paru.conf entry and installs; then the niri layer-rule and autostart from
   `pkg/README.md`.
