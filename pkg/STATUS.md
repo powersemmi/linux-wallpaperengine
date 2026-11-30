@@ -26,6 +26,14 @@
   `/tmp/linux-wallpaperengine-<uid>/`). An engine removes its own profile on exit, and at startup
   removes the profiles of engines that are gone. Verified with the dev build: normal exit by
   SIGINT, a SIGKILL run cleaned by the next start, two engines on DP-3 and DP-2 at once.
+- The engine no longer exhausts the session bus. CEF subprocesses held a D-Bus connection with a
+  PropertiesChanged subscription they never read; the bus daemon queued about 6 KB/s for each of
+  them until the user's byte quota ran out and it disconnected other clients (Noctalia died with
+  `DBus.Error.Disconnected`). The media source now opens the bus on its first update, which only
+  the main process reaches; it polls the player's position every 2 s instead of every frame; it
+  reads the bus while the wallpaper is paused; and it subscribes only to MPRIS player signals.
+  Verified with the dev build on `demons-shot`: no CEF subprocess on the bus, the main process's
+  OutgoingBytes stays at 0, one Position call per 2 s (r659: about 150 and 210 calls/s).
 
 ## Decisions
 
@@ -65,7 +73,7 @@
 
 ## Next step
 
-- The user installs r659.1a150e7 (`paru -Sy --pkgbuilds && paru -S linux-wallpaperengine-moloko`);
-  web wallpapers then exit cleanly and stop leaving profiles in `/tmp`.
+- The user installs r663.ffd5749 (`paru -Sy --pkgbuilds && paru -S linux-wallpaperengine-moloko`)
+  and restarts the wallpapers; the session bus then stops filling up.
 - The user adds the paru.conf entry and installs; then the niri layer-rule and autostart from
   `pkg/README.md`.

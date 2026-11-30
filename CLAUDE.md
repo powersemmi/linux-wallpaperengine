@@ -14,7 +14,9 @@ limitations live in `pkg/STATUS.md`; update it whenever the package changes stat
   clang needs under CEF's `-Werror`, workspace parallax (`src/WallpaperEngine/Input/WorkspaceParallax.*`
   with hooks in `CWallpaper`, `CScene`, `RenderContext` and `ApplicationContext`), the web wallpaper
 fixes (libcef kept in NEEDED, stale-size CEF paints dropped, browsers closed before CefShutdown,
-CEF profiles under `$XDG_RUNTIME_DIR/linux-wallpaperengine` with flock liveness), the package in
+CEF profiles under `$XDG_RUNTIME_DIR/linux-wallpaperengine` with flock liveness), the media source
+fixes (bus opened on the first update so CEF subprocesses hold no connection, Position polled per
+interval, bus read while paused, MPRIS-only match rule), the package in
   `pkg/`, and these notes. Keep the series short and rebase-friendly; code changes go in their own
   commits, separate from packaging.
 
