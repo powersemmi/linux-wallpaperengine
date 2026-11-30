@@ -839,6 +839,8 @@ void WallpaperApplication::setup () {
 	    break;
     }
 
+    // connect to the media player before the scenes load, so they see the current track and cover
+    this->m_mediaSource->update ();
     this->setupOutput ();
     this->setupAudio ();
     this->prepareOutputs ();

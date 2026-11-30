@@ -54,7 +54,19 @@ DBusHandlerResult dbus_message_filter (DBusConnection* connection, DBusMessage* 
     return DBUS_HANDLER_RESULT_HANDLED;
 }
 
-DBusMediaSource::DBusMediaSource (std::chrono::milliseconds updateInterval) : MediaSource (updateInterval) {
+DBusMediaSource::DBusMediaSource (std::chrono::milliseconds updateInterval) : MediaSource (updateInterval) { }
+
+DBusMediaSource::~DBusMediaSource () {
+    if (this->m_connection == nullptr) {
+	return;
+    }
+
+    dbus_connection_remove_filter (this->m_connection, dbus_message_filter, this);
+
+    dbus_connection_unref (this->m_connection);
+}
+
+void DBusMediaSource::connect () {
     DBusError err;
 
     dbus_error_init (&err);
@@ -76,12 +88,6 @@ DBusMediaSource::DBusMediaSource (std::chrono::milliseconds updateInterval) : Me
 
     this->detectPlayer ();
     this->initialStatusFetch ();
-}
-
-DBusMediaSource::~DBusMediaSource () {
-    dbus_connection_remove_filter (this->m_connection, dbus_message_filter, this);
-
-    dbus_connection_unref (this->m_connection);
 }
 
 void DBusMediaSource::parseMetadata (DBusMessageIter& variant) {
@@ -218,6 +224,13 @@ void DBusMediaSource::parsePosition (DBusMessageIter& variant) {
 }
 
 void DBusMediaSource::update () {
+    // the bus is opened by the first update, not by the constructor: CEF subprocesses re-run the
+    // application's constructor and then block in CefExecuteProcess, and a connection they never
+    // read fills the bus daemon's queue until it drops the user's other clients
+    if (this->m_connection == nullptr) {
+	this->connect ();
+    }
+
     this->MediaSource::update ();
 
     // drain any dbus events
