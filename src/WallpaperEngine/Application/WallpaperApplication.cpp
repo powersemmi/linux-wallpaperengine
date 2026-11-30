@@ -874,6 +874,9 @@ void WallpaperApplication::render () {
     static time_t seconds;
     static struct tm* timeinfo;
 
+    // update the media source; it also reads the bus connection, so it runs while paused too
+    m_mediaSource->update ();
+
     if (this->m_isPaused) {
 	usleep (FULLSCREEN_CHECK_WAIT_TIME);
 	if (this->m_fullScreenDetector->anythingFullscreen () && this->m_context.state.general.keepRunning) {
@@ -905,8 +908,6 @@ void WallpaperApplication::render () {
 	g_Time = m_videoDriver->getRenderTime ();
 	// update audio recorder
 	m_audioDriver->update ();
-	// update the media source
-	m_mediaSource->update ();
 	// update input information
 	m_videoDriver->getInputContext ().update ();
 	// process driver events

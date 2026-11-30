@@ -80,7 +80,9 @@ void DBusMediaSource::connect () {
     dbus_connection_add_filter (this->m_connection, dbus_message_filter, this, nullptr);
 
     dbus_bus_add_match (
-	this->m_connection, "type='signal',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'",
+	this->m_connection,
+	"type='signal',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',"
+	"path='/org/mpris/MediaPlayer2',arg0='org.mpris.MediaPlayer2.Player'",
 	nullptr
     );
 
