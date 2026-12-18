@@ -191,6 +191,11 @@ if(WAYLAND_SUPPORT_FOUND)
     add_custom_command(OUTPUT ${WAYLAND_OUTPUT_DIR}/xdg-output-unstable-v1-protocol.c
         COMMAND ${WaylandScanner} private-code ${WAYLAND_PROTOCOLS_DIR}/unstable/xdg-output/xdg-output-unstable-v1.xml ${WAYLAND_OUTPUT_DIR}/xdg-output-unstable-v1-protocol.c)
 
+    add_custom_command(OUTPUT ${WAYLAND_OUTPUT_DIR}/ext-idle-notify-v1-protocol.h
+        COMMAND ${WaylandScanner} client-header ${WAYLAND_PROTOCOLS_DIR}/staging/ext-idle-notify/ext-idle-notify-v1.xml ${WAYLAND_OUTPUT_DIR}/ext-idle-notify-v1-protocol.h)
+    add_custom_command(OUTPUT ${WAYLAND_OUTPUT_DIR}/ext-idle-notify-v1-protocol.c
+        COMMAND ${WaylandScanner} private-code ${WAYLAND_PROTOCOLS_DIR}/staging/ext-idle-notify/ext-idle-notify-v1.xml ${WAYLAND_OUTPUT_DIR}/ext-idle-notify-v1-protocol.c)
+
     include_directories(${WAYLAND_SUPPORT_INCLUDE_DIRS})
     include_directories(${WAYLAND_OUTPUT_DIR})
     set(WAYLAND_LIBRARIES
@@ -217,7 +222,9 @@ if(WAYLAND_SUPPORT_FOUND)
         ${WAYLAND_OUTPUT_DIR}/wlr-layer-shell-unstable-v1-protocol.c
         ${WAYLAND_OUTPUT_DIR}/wlr-layer-shell-unstable-v1-protocol.h
         ${WAYLAND_OUTPUT_DIR}/xdg-output-unstable-v1-protocol.c
-        ${WAYLAND_OUTPUT_DIR}/xdg-output-unstable-v1-protocol.h)
+        ${WAYLAND_OUTPUT_DIR}/xdg-output-unstable-v1-protocol.h
+        ${WAYLAND_OUTPUT_DIR}/ext-idle-notify-v1-protocol.c
+        ${WAYLAND_OUTPUT_DIR}/ext-idle-notify-v1-protocol.h)
 endif()
 
 if(X11_FOUND)
@@ -340,6 +347,8 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Audio/Drivers/Recorders/PulseAudioPlaybackRecorder.h
     src/WallpaperEngine/Audio/Drivers/Recorders/PlaybackRecorder.cpp
     src/WallpaperEngine/Audio/Drivers/Recorders/PlaybackRecorder.h
+    src/WallpaperEngine/Audio/Drivers/Recorders/OnDemandPlaybackRecorder.cpp
+    src/WallpaperEngine/Audio/Drivers/Recorders/OnDemandPlaybackRecorder.h
 
     src/WallpaperEngine/Audio/Drivers/Detectors/PulseAudioPlayingDetector.cpp
     src/WallpaperEngine/Audio/Drivers/Detectors/PulseAudioPlayingDetector.h
@@ -463,6 +472,11 @@ set(COMMON_SOURCES
     src/WallpaperEngine/WebBrowser/CEF/BrowserApp.h
     src/WallpaperEngine/WebBrowser/CEF/SubprocessApp.cpp
     src/WallpaperEngine/WebBrowser/CEF/SubprocessApp.h
+    src/WallpaperEngine/WebBrowser/CEF/RenderProcessHandler.cpp
+    src/WallpaperEngine/WebBrowser/CEF/RenderProcessHandler.h
+    src/WallpaperEngine/WebBrowser/Bridge/IdleNotifier.cpp
+    src/WallpaperEngine/WebBrowser/Bridge/IdleNotifier.h
+    src/WallpaperEngine/WebBrowser/Bridge/Messages.h
     src/WallpaperEngine/WebBrowser/CEF/WPSchemeHandlerFactory.cpp
     src/WallpaperEngine/WebBrowser/CEF/WPSchemeHandlerFactory.h
     src/WallpaperEngine/WebBrowser/CEF/WPSchemeHandler.cpp

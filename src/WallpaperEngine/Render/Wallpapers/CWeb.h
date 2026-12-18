@@ -5,6 +5,8 @@
 #include <glm/glm.hpp>
 
 #include <algorithm>
+#include <chrono>
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -12,6 +14,7 @@
 
 #include "WallpaperEngine/Audio/AudioStream.h"
 #include "WallpaperEngine/Render/CWallpaper.h"
+#include "WallpaperEngine/WebBrowser/Bridge/IdleNotifier.h"
 #include "WallpaperEngine/WebBrowser/CEF/BrowserClient.h"
 #include "WallpaperEngine/WebBrowser/CEF/RenderHandler.h"
 
@@ -36,9 +39,21 @@ public:
 
     void setSize (int width, int height);
 
+    /**
+     * Handles an event bridge request from the page (listener registrations).
+     *
+     * @return true if the message belongs to the bridge
+     */
+    bool onBridgeMessage (const CefRefPtr<CefProcessMessage>& message);
+
 protected:
     void renderFrame (const glm::ivec4& viewport) override;
     void updateMouse (const glm::ivec4& viewport);
+    /** Sends the page the audio spectrum and idle changes it listens for. */
+    void updateBridge ();
+    /** Drops every listener of the page: a new document or the wallpaper going away. */
+    void resetBridge ();
+    void setAudioListening (bool listening);
     const Web& getWeb () const { return *this->getWallpaperData ().as<Web> (); }
 
     friend class CWallpaper;
@@ -48,6 +63,10 @@ private:
     CefRefPtr<CefBrowser> m_browser = nullptr;
     CefRefPtr<WallpaperEngine::WebBrowser::CEF::BrowserClient> m_client = nullptr;
     CefRefPtr<WallpaperEngine::WebBrowser::CEF::RenderHandler> m_renderHandler = nullptr;
+
+    bool m_audioListening = false;
+    std::chrono::steady_clock::time_point m_lastAudio = {};
+    std::map<int, std::unique_ptr<WallpaperEngine::WebBrowser::Bridge::IdleWatch>> m_idleWatches;
 
     int m_width = 16;
     int m_height = 17;

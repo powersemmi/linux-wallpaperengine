@@ -4,6 +4,7 @@
 #include "WallpaperEngine/Application/ApplicationState.h"
 #include "WallpaperEngine/Assets/AssetLoadException.h"
 #include "WallpaperEngine/Audio/Drivers/Detectors/PulseAudioPlayingDetector.h"
+#include "WallpaperEngine/Audio/Drivers/Recorders/OnDemandPlaybackRecorder.h"
 #include "WallpaperEngine/FileSystem/Container.h"
 #include "WallpaperEngine/Logging/Log.h"
 #include "WallpaperEngine/Render/Drivers/VideoFactories.h"
@@ -697,6 +698,10 @@ void WallpaperApplication::setupAudio () {
     if (audioProcessingRequired && this->m_context.settings.audio.audioprocessing) {
 	this->m_audioRecorder
 	    = std::make_unique<WallpaperEngine::Audio::Drivers::Recorders::PulseAudioPlaybackRecorder> ();
+    } else if (this->m_context.settings.audio.audioprocessing) {
+	// web pages may still register an audio listener: capture only while one is registered
+	this->m_audioRecorder
+	    = std::make_unique<WallpaperEngine::Audio::Drivers::Recorders::OnDemandPlaybackRecorder> ();
     } else {
 	this->m_audioRecorder = std::make_unique<WallpaperEngine::Audio::Drivers::Recorders::PlaybackRecorder> ();
     }

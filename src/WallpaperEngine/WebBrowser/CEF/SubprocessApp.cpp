@@ -21,6 +21,8 @@ void SubprocessApp::OnRegisterCustomSchemes (CefRawPtr<CefSchemeRegistrar> regis
     }
 }
 
+CefRefPtr<CefRenderProcessHandler> SubprocessApp::GetRenderProcessHandler () { return this->m_renderProcessHandler; }
+
 const WallpaperEngine::Application::WallpaperApplication& SubprocessApp::getApplication () const {
     return this->m_application;
 }
