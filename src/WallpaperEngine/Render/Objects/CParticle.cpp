@@ -1649,6 +1649,9 @@ void CParticle::setupPass () {
     // Build override with particle-specific combos
     m_passOverride = std::make_unique<ImageEffectPassOverride> ();
     m_passOverride->combos["THICKFORMAT"] = 1;
+    // Soft blending fades particles near scene geometry by reading _rt_FullDepthBuffer. The scene renders no
+    // depth buffer, the fade would read an unbound texture and hide the particles, so draw them unfaded.
+    m_passOverride->combos["SOFTBLENDING"] = 0;
     if (m_useRopeRenderer) {
 	m_passOverride->shaderOverride = "genericropeparticle";
     }
