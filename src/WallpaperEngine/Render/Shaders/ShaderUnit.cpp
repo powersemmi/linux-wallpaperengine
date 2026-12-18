@@ -5,7 +5,9 @@
 #include <regex>
 #include <stack>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 #include "GLSLContext.h"
 #include "WallpaperEngine/Assets/AssetLoadException.h"
@@ -61,6 +63,122 @@
 using namespace WallpaperEngine::Render;
 using namespace WallpaperEngine::Data::Builders;
 using namespace WallpaperEngine::Render::Shaders;
+
+namespace {
+/**
+ * Follows the #if/#ifdef/#ifndef/#elif/#else/#endif blocks of a shader source up to a given position
+ * and gives the condition under which that position is compiled.
+ *
+ * Includes are moved away from their #include line, so their content is wrapped in this condition to keep
+ * the meaning it had in place: a header included inside "#if SOFTBLENDING" is compiled only when that
+ * combo is enabled.
+ */
+class ConditionalContext {
+public:
+    /**
+     * Reads the directives on the lines that end before the given position.
+     * Positions must be given in increasing order over the same source.
+     */
+    void advance (const std::string& source, const size_t position) {
+	while (true) {
+	    const size_t lineEnd = source.find ('\n', this->m_offset);
+
+	    if (lineEnd == std::string::npos || lineEnd >= position) {
+		return;
+	    }
+
+	    this->directive (std::string_view (source).substr (this->m_offset, lineEnd - this->m_offset));
+	    this->m_offset = lineEnd + 1;
+	}
+    }
+
+    /**
+     * @return The preprocessor expression that holds at the current position, empty when it is unconditional
+     */
+    [[nodiscard]] std::string condition () const {
+	std::string result;
+
+	for (const auto& [previous, current] : this->m_blocks) {
+	    for (const auto& branch : previous) {
+		if (!result.empty ()) {
+		    result += " && ";
+		}
+
+		result += "!" + branch;
+	    }
+
+	    if (!current.empty ()) {
+		if (!result.empty ()) {
+		    result += " && ";
+		}
+
+		result += current;
+	    }
+	}
+
+	return result;
+    }
+
+private:
+    struct Block {
+	/** Conditions of the branches before the current one, all of them false in the current branch */
+	std::vector<std::string> previous;
+	/** Condition of the current branch, empty for #else */
+	std::string current;
+    };
+
+    static std::string_view trim (std::string_view text) {
+	const size_t first = text.find_first_not_of (" \t\r");
+
+	if (first == std::string_view::npos) {
+	    return {};
+	}
+
+	return text.substr (first, text.find_last_not_of (" \t\r") - first + 1);
+    }
+
+    void directive (std::string_view line) {
+	line = trim (line);
+
+	if (line.empty () || line.front () != '#') {
+	    return;
+	}
+
+	line = trim (line.substr (1));
+
+	const size_t nameEnd = std::min (line.find_first_of (" \t("), line.size ());
+	const std::string_view name = line.substr (0, nameEnd);
+	std::string_view argument = line.substr (nameEnd);
+
+	if (const size_t comment = argument.find ("//"); comment != std::string_view::npos) {
+	    argument = argument.substr (0, comment);
+	}
+
+	argument = trim (argument);
+
+	if (name == "if") {
+	    this->m_blocks.push_back ({ {}, "(" + std::string (argument) + ")" });
+	} else if (name == "ifdef" || name == "ifndef") {
+	    const std::string macro (argument.substr (0, std::min (argument.find_first_of (" \t"), argument.size ())));
+
+	    this->m_blocks.push_back ({ {}, (name == "ifndef" ? "!defined(" : "defined(") + macro + ")" });
+	} else if (this->m_blocks.empty ()) {
+	    // an #elif, #else or #endif without its #if, leave it to the compiler to complain
+	} else if (name == "elif") {
+	    this->m_blocks.back ().previous.push_back (this->m_blocks.back ().current);
+	    this->m_blocks.back ().current = "(" + std::string (argument) + ")";
+	} else if (name == "else") {
+	    this->m_blocks.back ().previous.push_back (this->m_blocks.back ().current);
+	    this->m_blocks.back ().current.clear ();
+	} else if (name == "endif") {
+	    this->m_blocks.pop_back ();
+	}
+    }
+
+    std::vector<Block> m_blocks;
+    size_t m_offset = 0;
+};
+} // namespace
 
 ShaderUnit::ShaderUnit (
     const GLSLContext::UnitType type, std::string file, std::string content, const AssetLocator& assetLocator,
@@ -135,6 +253,7 @@ void ShaderUnit::preprocessVariables () {
 
 void ShaderUnit::preprocessIncludes () {
     size_t start = 0, end = 0;
+    ConditionalContext context;
     // prepare the include content
     while ((start = this->m_preprocessed.find ("#include", end)) != std::string::npos) {
 	// TODO: CHECK FOR ERRORS HERE, MALFORMED INCLUDES WILL NOT BE PROPERLY HANDLED
@@ -142,10 +261,18 @@ void ShaderUnit::preprocessIncludes () {
 	const size_t quoteEnd = this->m_preprocessed.find_first_of ('"', quoteStart);
 	const std::string filename = this->m_preprocessed.substr (quoteStart, quoteEnd - quoteStart);
 
+	// the content is moved before main, keep the #if blocks the #include line sits in
+	context.advance (this->m_preprocessed, start);
+	const std::string condition = context.condition ();
+
 	// some includes might not be present
 	// and that should not be treated as an error mainly because these could come from
 	// commented out content
 	std::string content;
+
+	if (!condition.empty ()) {
+	    content += "#if " + condition + "\n";
+	}
 
 	try {
 	    content += "// begin of include from file ";
@@ -159,6 +286,10 @@ void ShaderUnit::preprocessIncludes () {
 	    content += "// tried including file ";
 	    content += filename;
 	    content += " but was not found\n";
+	}
+
+	if (!condition.empty ()) {
+	    content += "#endif\n";
 	}
 
 	// replace the first two letters with a comment so the filelength doesn't change
