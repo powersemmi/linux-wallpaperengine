@@ -16,7 +16,9 @@ limitations live in `pkg/STATUS.md`; update it whenever the package changes stat
 fixes (libcef kept in NEEDED, stale-size CEF paints dropped, browsers closed before CefShutdown,
 CEF profiles under `$XDG_RUNTIME_DIR/linux-wallpaperengine` with flock liveness), the media source
 fixes (bus opened on the first update so CEF subprocesses hold no connection, Position polled per
-interval, bus read while paused, MPRIS-only match rule), the package in
+interval, bus read while paused, MPRIS-only match rule), the web event bridge
+(`wallpaperRegisterAudioListener` and `lweRegisterIdleListener`: `CEF/RenderProcessHandler.*` in the
+render process, `WebBrowser/Bridge/*` and `CWeb` in the main process, `OnDemandPlaybackRecorder`), the package in
   `pkg/`, and these notes. Keep the series short and rebase-friendly; code changes go in their own
   commits, separate from packaging.
 
@@ -88,6 +90,13 @@ If upstream changes the `--layer` option, the CEF flag handling or the `add_subd
   ~/.local/share/w-engine/wallpapers/demons-shot` under `timeout -s INT 12`. While it runs, its
   profile is in `$XDG_RUNTIME_DIR/linux-wallpaperengine/`; after exit only `.lock` stays there, and
   the log ends with `Shutting down CEF` without a crash.
+- Web event bridge check: a scratch web project whose page registers both listeners and posts what
+  it gets to a local HTTP logger (`fetch` to 127.0.0.1 works: CEF runs with web security off). Run
+  the dev binary with `--window 0x0x640x360 --no-fullscreen-pause` (without the flag a fullscreen
+  window pauses the engine and the CEF message loop with it, and nothing arrives); play a tone with
+  `pw-play`. The audio listener must get about 30 calls a second that react to the tone, and
+  `lweRegisterIdleListener(3000, ...)` must report `true` after 3 s without input. The log shows
+  `Starting audio capture for web listeners` and `Idle listeners use ext-idle-notify-v1 version 2`.
 - Workspace parallax check: run the dev binary on DP-3 with `--workspace-parallax stdin
   --workspace-parallax-log`, feed `DP-3 0.5 0` then `DP-3 0.5 1`, and grab `grim -o DP-3` at each;
   the image must move up by strength × 1440 px. With `--workspace-parallax niri` the log shows the

@@ -35,6 +35,16 @@
   Verified with the dev build on `demons-shot`: no CEF subprocess on the bus, the main process's
   OutgoingBytes stays at 0, one Position call per 2 s (r659: about 150 and 210 calls/s).
 
+- Web event bridge: `window.wallpaperRegisterAudioListener` (the Wallpaper Engine API, 128 values
+  in [0, 1] about 30 times a second) and `window.lweRegisterIdleListener(timeoutMs, callback)`
+  (ext-idle-notify-v1). Verified with the dev build in a window on a scratch page: 28–30 audio calls
+  a second that follow a `pw-play` tone and fall to 0 in silence; idle `true` after 3 s and 6 s,
+  `false` on the next input for both; a page reload drops and re-registers the listeners; an
+  exception in a callback reaches the page's console; `--no-audio-processing` delivers nothing; a
+  page without listeners starts no capture and no Wayland connection. Cost of delivery, engine
+  process tree over 10 s at 30 fps: 338–367 ms of CPU with both listeners against 287–292 ms
+  without, so about 0.5–0.7 % of one core; most of it is the render process building the arrays.
+
 ## Decisions
 
 - Clang by default, like the linux-moloko kernel (user's decision). GCC stays as `_cc=gcc`.
@@ -60,6 +70,15 @@
 - `--disable-parallax` still turns off only the mouse parallax; workspace parallax in the layers
   mode works without it.
 
+- The event bridge keeps every source in the main process. The render process only defines the
+  page functions and passes CEF process messages, so CEF subprocesses still hold no D-Bus or
+  Wayland connection. Idle uses the engine's own Wayland connection, not the output driver's, so it
+  works in the GLFW window too.
+- Idle uses input-only notifications (ext-idle-notify-v1 version 2, niri 26.04 offers it): the
+  page decides what a playing video means, an idle inhibitor does not.
+- Audio capture for web pages starts with the first audio listener and stops with the last. When a
+  scene needs audio processing, the capture runs all the time as before and pages read it.
+
 ## Known limitations
 
 - Workspace parallax does not read `~/.config/niri/config.kdl`: a custom workspace-switch spring
@@ -70,10 +89,13 @@
   without a switch.
 - In the layers mode a layer with depth + amount above 1 can show its edge.
 - Every build downloads CEF (~350 MB) from the Spotify CDN.
+- The audio listener gets the same 64 bands in both halves: the capture is mono.
+- Bridge events reach only the page's main frame, and none arrive while a fullscreen window pauses
+  the engine; idle events queued during the pause arrive after it.
 
 ## Next step
 
-- The user installs r663.ffd5749 (`paru -Sy --pkgbuilds && paru -S linux-wallpaperengine-moloko`)
-  and restarts the wallpapers; the session bus then stops filling up.
+- The user installs r665.e7fcaa4 (`paru -Sy --pkgbuilds && paru -S linux-wallpaperengine-moloko`)
+  and restarts the wallpapers; the `demons-shot-calm` page can then use the event bridge.
 - The user adds the paru.conf entry and installs; then the niri layer-rule and autostart from
   `pkg/README.md`.
