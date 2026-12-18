@@ -18,7 +18,9 @@ CEF profiles under `$XDG_RUNTIME_DIR/linux-wallpaperengine` with flock liveness)
 fixes (bus opened on the first update so CEF subprocesses hold no connection, Position polled per
 interval, bus read while paused, MPRIS-only match rule), the web event bridge
 (`wallpaperRegisterAudioListener` and `lweRegisterIdleListener`: `CEF/RenderProcessHandler.*` in the
-render process, `WebBrowser/Bridge/*` and `CWeb` in the main process, `OnDemandPlaybackRecorder`), the package in
+render process, `WebBrowser/Bridge/*` and `CWeb` in the main process, `OnDemandPlaybackRecorder`), the shader
+include fix (includes moved before `main` keep the `#if` context of their line, `ShaderUnit`), particles
+drawn with `SOFTBLENDING` off (`CParticle`: scenes have no depth buffer), the package in
   `pkg/`, and these notes. Keep the series short and rebase-friendly; code changes go in their own
   commits, separate from packaging.
 

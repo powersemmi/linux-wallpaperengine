@@ -45,6 +45,14 @@
   process tree over 10 s at 30 fps: 338–367 ms of CPU with both listeners against 287–292 ms
   without, so about 0.5–0.7 % of one core; most of it is the render process building the arrays.
 
+- Particles work with the Wallpaper Engine shaders of 2026-12-18. That update guards
+  `common_softblending.h` with `#if SOFTBLENDING` in the particle, billboard and generic shaders;
+  the engine moved includes before `main` without their `#if` block, the header compiled with the
+  combo off and every particle system failed (the snow of 2305352822 vanished). Moved includes now
+  keep the condition of their `#include` line. Verified with the dev build in a window: no shader
+  errors on 2305352822, 1316196740 and 2871049687, snow falls on 2305352822, the web wallpaper
+  `demons-shot-calm` starts and exits cleanly.
+
 ## Decisions
 
 - Clang by default, like the linux-moloko kernel (user's decision). GCC stays as `_cc=gcc`.
@@ -76,6 +84,8 @@
   works in the GLFW window too.
 - Idle uses input-only notifications (ext-idle-notify-v1 version 2, niri 26.04 offers it): the
   page decides what a playing video means, an idle inhibitor does not.
+- Particles render with `SOFTBLENDING` off: soft blending samples `_rt_FullDepthBuffer`, and
+  scenes render no depth buffer. Particles of such materials draw unfaded instead of vanishing.
 - Audio capture for web pages starts with the first audio listener and stops with the last. When a
   scene needs audio processing, the capture runs all the time as before and pages read it.
 
@@ -93,9 +103,16 @@
 - Bridge events reach only the page's main frame, and none arrive while a fullscreen window pauses
   the engine; idle events queued during the pause arrive after it.
 
+- Each particle system logs `Cannot resolve texture _rt_FullDepthBuffer` once at startup: the
+  shader declares the depth sampler, and nothing provides it. The sampler is unused, the line is
+  harmless.
+- Images taken with `--screenshot` show no particles; check particles on a window or `grim`
+  capture.
+
 ## Next step
 
-- The user installs r665.e7fcaa4 (`paru -Sy --pkgbuilds && paru -S linux-wallpaperengine-moloko`)
-  and restarts the wallpapers; the `demons-shot-calm` page can then use the event bridge.
+- The user installs r668.42deea6 (`paru -Sy --pkgbuilds && paru -S linux-wallpaperengine-moloko`)
+  and restarts the wallpapers: particles come back, and the `demons-shot-calm` page can use the
+  event bridge.
 - The user adds the paru.conf entry and installs; then the niri layer-rule and autostart from
   `pkg/README.md`.

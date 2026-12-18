@@ -1,6 +1,6 @@
 pkgbase = linux-wallpaperengine-moloko
 	pkgdesc = Wallpaper Engine backgrounds for Linux, built for one machine (moloko)
-	pkgver = r665.e7fcaa4
+	pkgver = r668.42deea6
 	pkgrel = 1
 	url = https://github.com/powersemmi/linux-wallpaperengine
 	arch = x86_64
